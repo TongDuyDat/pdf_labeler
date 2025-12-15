@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .container { padding: 10px; }
+        .controls { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+        .btn { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+        .btn-primary { background-color: #ff4b4b; color: white; }
+        .btn-primary:hover { background-color: #e03e3e; }
+        .btn-secondary { background-color: #f0f2f6; color: #31333f; }
+        .btn-secondary:hover { background-color: #e0e2e6; }
+        .btn.active { box-shadow: 0 0 0 2px #ff4b4b; }
+        .info { font-size: 11px; color: #666; margin-left: auto; }
+        .canvas-container { border: 2px solid #ddd; border-radius: 4px; overflow: hidden; }
+        #canvas { display: block; }
+        .status { margin-top: 8px; padding: 6px; background-color: #f0f2f6; border-radius: 4px; font-size: 11px; }
+        .output-box { margin-top: 8px; padding: 10px; background-color: #e8f5e9; border-radius: 4px; border: 1px solid #4caf50; display: none; }
+        .output-json { font-family: monospace; font-size: 12px; background: white; padding: 8px; border-radius: 4px; cursor: pointer; user-select: all; word-break: break-all; }
+        .copy-hint { font-size: 10px; color: #666; margin-top: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="controls">
+            <button class="btn btn-secondary active" id="btnPan" onclick="setMode('pan')">🖐️ Pan</button>
+            <button class="btn btn-secondary" id="btnDraw" onclick="setMode('draw')">✏️ Draw</button>
+            <button class="btn btn-primary" onclick="confirmPolygon()">💾 Confirm</button>
+            <span class="info">Mode: <span id="modeText">Pan</span> | <span id="pointCount">0</span>/4 | Ctrl+Z: Undo</span>
+        </div>
+        <div class="canvas-container"><canvas id="canvas"></canvas></div>
+        <div class="status" id="status">Zoom: 100%</div>
+        <div class="output-box" id="outputBox">
+            <div style="font-weight:bold;color:#2e7d32;margin-bottom:5px;">✅ Click để copy JSON:</div>
+            <div class="output-json" id="outputJson" onclick="copyJson()"></div>
+            <div class="copy-hint">👆 Click → Copy → Paste vào ô input → Apply</div>
+        </div>
+    </div>
+    <script>
+        const IMAGE_BASE64 = "{{IMAGE_BASE64}}";
+        const IMAGE_WIDTH = {{IMAGE_WIDTH}};
+        const IMAGE_HEIGHT = {{IMAGE_HEIGHT}};
+        const CANVAS_WIDTH = {{CANVAS_WIDTH}};
+        const CANVAS_HEIGHT = {{CANVAS_HEIGHT}};
+        const EXISTING_POLYGON = {{EXISTING_POLYGON}};
+        const MAX_POINTS = 4;
+        
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+        
+        let mode = 'pan', scale = 1, offsetX = 0, offsetY = 0;
+        let isDragging = false, lastX = 0, lastY = 0;
+        let polygonPoints = [], mousePos = { x: 0, y: 0 };
+        let image = new Image();
+        
+        image.onload = function() {
+            scale = Math.min(CANVAS_WIDTH / IMAGE_WIDTH, CANVAS_HEIGHT / IMAGE_HEIGHT, 1);
+            offsetX = (CANVAS_WIDTH - IMAGE_WIDTH * scale) / 2;
+            offsetY = (CANVAS_HEIGHT - IMAGE_HEIGHT * scale) / 2;
+            polygonPoints = [];
+            if (EXISTING_POLYGON && Array.isArray(EXISTING_POLYGON) && EXISTING_POLYGON.length > 0) {
+                polygonPoints = EXISTING_POLYGON.map(p => ({x: p[0], y: p[1]}));
+            }
+            draw();
+        };
+        if (IMAGE_BASE64) image.src = 'data:image/png;base64,' + IMAGE_BASE64;
+        
+        function setMode(newMode) {
+            mode = newMode;
+            document.getElementById('modeText').textContent = newMode === 'pan' ? 'Pan' : 'Draw';
+            document.getElementById('btnPan').classList.toggle('active', mode === 'pan');
+            document.getElementById('btnDraw').classList.toggle('active', mode === 'draw');
+            canvas.style.cursor = mode === 'pan' ? 'grab' : 'crosshair';
+            if (newMode === 'draw') { polygonPoints = []; document.getElementById('outputBox').style.display = 'none'; draw(); }
+        }
+        
+        function screenToImage(sx, sy) { return { x: (sx - offsetX) / scale, y: (sy - offsetY) / scale }; }
+        function imageToScreen(ix, iy) { return { x: ix * scale + offsetX, y: iy * scale + offsetY }; }
+        
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save(); ctx.translate(offsetX, offsetY); ctx.scale(scale, scale); ctx.drawImage(image, 0, 0); ctx.restore();
+            
+            if (polygonPoints.length > 0) {
+                ctx.save();
+                ctx.strokeStyle = '#ff4b4b'; ctx.fillStyle = 'rgba(255, 75, 75, 0.2)'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                const first = imageToScreen(polygonPoints[0].x, polygonPoints[0].y);
+                ctx.moveTo(first.x, first.y);
+                for (let i = 1; i < polygonPoints.length; i++) { const p = imageToScreen(polygonPoints[i].x, polygonPoints[i].y); ctx.lineTo(p.x, p.y); }
+                if (polygonPoints.length >= MAX_POINTS) { ctx.closePath(); ctx.fill(); }
+                ctx.stroke();
+                
+                if (mode === 'draw' && polygonPoints.length > 0 && polygonPoints.length < MAX_POINTS) {
+                    const lastPt = imageToScreen(polygonPoints[polygonPoints.length - 1].x, polygonPoints[polygonPoints.length - 1].y);
+                    ctx.setLineDash([5, 5]); ctx.strokeStyle = '#888';
+                    ctx.beginPath(); ctx.moveTo(lastPt.x, lastPt.y); ctx.lineTo(mousePos.x, mousePos.y); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                
+                ctx.fillStyle = '#ff4b4b';
+                polygonPoints.forEach((point, i) => {
+                    const sp = imageToScreen(point.x, point.y);
+                    ctx.beginPath(); ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = 'white'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(i + 1, sp.x, sp.y); ctx.fillStyle = '#ff4b4b';
+                });
+                ctx.restore();
+            }
+            document.getElementById('status').textContent = `Zoom: ${Math.round(scale * 100)}%`;
+            document.getElementById('pointCount').textContent = polygonPoints.length;
+        }
+        
+        canvas.addEventListener('mousedown', function(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left, y = e.clientY - rect.top;
+            if (mode === 'pan') { isDragging = true; lastX = x; lastY = y; canvas.style.cursor = 'grabbing'; }
+            else if (mode === 'draw' && polygonPoints.length < MAX_POINTS) {
+                const imgCoords = screenToImage(x, y);
+                if (imgCoords.x >= 0 && imgCoords.x <= IMAGE_WIDTH && imgCoords.y >= 0 && imgCoords.y <= IMAGE_HEIGHT) {
+                    polygonPoints.push(imgCoords); draw();
+                    if (polygonPoints.length >= MAX_POINTS) { setMode('pan'); confirmPolygon(); }
+                }
+            }
+        });
+        
+        canvas.addEventListener('mousemove', function(e) {
+            const rect = canvas.getBoundingClientRect();
+            mousePos.x = e.clientX - rect.left; mousePos.y = e.clientY - rect.top;
+            if (mode === 'draw' && polygonPoints.length > 0 && polygonPoints.length < MAX_POINTS) draw();
+            if (isDragging && mode === 'pan') {
+                offsetX += mousePos.x - lastX; offsetY += mousePos.y - lastY;
+                lastX = mousePos.x; lastY = mousePos.y; draw();
+            }
+        });
+        
+        canvas.addEventListener('mouseup', () => { isDragging = false; if (mode === 'pan') canvas.style.cursor = 'grab'; });
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+        canvas.addEventListener('wheel', function(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+            const imgCoords = screenToImage(mx, my);
+            scale = Math.max(0.1, Math.min(10, scale * (e.deltaY > 0 ? 0.9 : 1.1)));
+            offsetX = mx - imgCoords.x * scale; offsetY = my - imgCoords.y * scale;
+            draw();
+        });
+        
+        document.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+                e.preventDefault();
+                if (polygonPoints.length > 0) { polygonPoints.pop(); document.getElementById('outputBox').style.display = 'none'; draw(); }
+            }
+        });
+        
+        function confirmPolygon() {
+            if (polygonPoints.length < 3) { alert('Cần ít nhất 3 điểm'); return; }
+            const output = polygonPoints.map(p => [Math.round(p.x), Math.round(p.y)]);
+            document.getElementById('outputJson').textContent = JSON.stringify(output);
+            document.getElementById('outputBox').style.display = 'block';
+        }
+        
+        function copyJson() {
+            const text = document.getElementById('outputJson').textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                document.getElementById('outputJson').style.backgroundColor = '#c8e6c9';
+                setTimeout(() => document.getElementById('outputJson').style.backgroundColor = 'white', 500);
+            });
+        }
+    </script>
+</body>
+</html>
