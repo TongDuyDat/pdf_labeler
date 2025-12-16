@@ -17,6 +17,7 @@ import json
 
 import logging
 logging.getLogger("pdf2image").setLevel(logging.ERROR)
+logging.basicConfig(level=logging.DEBUG, filename='pdf_labeler.log', format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 loger = logging.getLogger(__name__)
 # --- Streamlit App Configuration ---
 
