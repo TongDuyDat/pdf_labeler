@@ -1,0 +1,6 @@
+[server]
+maxUploadSize = 1000  # Kích thước tối đa: 1000MB (1GB)
+# Có thể điều chỉnh theo nhu cầu:
+# maxUploadSize = 200   # Mặc định: 200MB
+# maxUploadSize = 500   # 500MB
+# maxUploadSize = 2000  # 2GB

@@ -6,6 +6,13 @@ from pathlib import Path
 from PIL import Image
 from config import TEXT_OCR_CONFIG
 from pdf_processor import crop_polygon_image
+
+import logging
+logging.getLogger("ocr_processor").setLevel(logging.ERROR)
+loger = logging.getLogger(__name__)
+
+
+
 class OCRLabeler:
     def __init__(self):
         self.ocr = PaddleOCR(
@@ -97,7 +104,7 @@ class OCRLabeler:
                 else:
                     text = str(text_info)
                     confidence = 0.0
-                
+                loger.debug(f"OCR Text: {text}, Confidence: {confidence}")
                 # Keep polygon format, calculate rect for crop
                 polygon = [[float(p[0]), float(p[1])] for p in bbox_points]
                 xs = [p[0] for p in polygon]

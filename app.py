@@ -1,3 +1,4 @@
+import config
 import streamlit as st
 from pathlib import Path
 from models import PageLabel, OCRLabelItem
@@ -13,6 +14,12 @@ from streamlit_image_zoom import image_zoom
 from streamlit_javascript import st_javascript
 from components.canvas_editor import canvas_editor
 import json
+
+import logging
+logging.getLogger("pdf2image").setLevel(logging.ERROR)
+loger = logging.getLogger(__name__)
+# --- Streamlit App Configuration ---
+
 
 st.set_page_config(page_title="PDF OCR Labeler", layout="wide")
 
@@ -106,11 +113,13 @@ uploaded_files = st.sidebar.file_uploader(
     "Upload PDF Files",
     type=['pdf'],
     accept_multiple_files=True,
-    help="Drag & drop hoặc click để chọn files PDF"
+    help="Drag & drop hoặc click để chọn files PDF",
+    
 )
 
 # Output folder
-output_folder = st.sidebar.text_input("Output Folder", st.session_state.output_folder)
+# output_folder = st.sidebar.text_input("Output Folder", st.session_state.output_folder)
+output_folder = config.OUTPUT_DIR
 st.session_state.output_folder = output_folder
 
 if st.sidebar.button("� Process PDFs"):
