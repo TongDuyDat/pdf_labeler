@@ -31,15 +31,15 @@ TEXT_OCR_CONFIG = {
     "use_doc_unwarping": False,
     "use_textline_orientation": False,
     "lang": "vi",
-    "text_recognition_model_dir": "/mnt/d/ThucTap/OCR_Labs/models/tdd_ocr",
-    "device": "gpu",
+    #"text_recognition_model_dir": "/mnt/d/ThucTap/OCR_Labs/models/tdd_ocr",
+    "device": "cpu",
 }
 
 # Table OCR settings (PPStructureV3)
 TABLE_OCR_CONFIG = {
     # "lang": "vi", 
-    "device": "gpu",
-    "text_recognition_model_dir": "/mnt/d/ThucTap/OCR_Labs/models/tdd_ocr",
+    "device": "cpu",
+    #"text_recognition_model_dir": "/mnt/d/ThucTap/OCR_Labs/models/tdd_ocr",
     "use_doc_unwarping": True,            # Làm phẳng tài liệu
     "use_textline_orientation": True, 
     # "doc_parser": True

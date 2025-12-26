@@ -1,8 +1,11 @@
 streamlit==1.27.0
-paddleocr>=2.7.0
-paddlepaddle-gpu
+paddleocr==3.3.2
+#paddlepaddle-gpu==3.2.0
+paddlex==3.3.9
 pymupdf>=1.23.0
-pillow>=10.0.0
+pillow==9.5.0
 streamlit-drawable-canvas>=0.9.3
 streamlit-image-zoom
 streamlit-javascript
+streamlit-image-zoom==0.0.4            
+streamlit-javascript==0.1.5            

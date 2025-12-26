@@ -1,0 +1,38 @@
+version: "3.8"
+
+services:
+  web:
+    image: pdf-labeler:latest
+    ports:
+      - target: 8501
+        published: 8501
+        protocol: tcp
+        mode: ingress
+
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [ node.hostname==anhduc ]
+      restart_policy:
+        condition: any
+
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+    environment:
+      STREAMLIT_SERVER_PORT: 8501
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_FILE_WATCHER_TYPE: none
+
+    volumes:
+      - /root/pdf_labeler/app/output/:/app/output
+
+volumes:
+  pdf_data:
+    driver: local
