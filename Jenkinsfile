@@ -1,12 +1,6 @@
 pipeline {
     agent any
     stages {
-        stage('Init') {
-            steps {
-                echo 'Testing..'
-                telegramSend(message: 'Building Job Labeler - Web...', chatId: -740504133)
-            }
-        }
         stage ('Deployments') {
             steps {
                 echo 'Deploying to Production environment...'
@@ -38,7 +32,6 @@ pipeline {
                         verbose: false
                     )
                 ])
-                telegramSend(message: 'Build Job Labeler - Web - STATUS: $BUILD_STATUS!', chatId: -740504133)
             }
         }
     }
