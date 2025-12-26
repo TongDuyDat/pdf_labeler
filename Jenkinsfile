@@ -13,7 +13,7 @@ pipeline {
                 echo 'Copy project over SSH...'
                 sshPublisher(publishers: [
                     sshPublisherDesc(
-                        configName: 'k8sbiai2',
+                        configName: 'anhduc',
                         transfers:
                             [sshTransfer(
                                 cleanRemote: false,
