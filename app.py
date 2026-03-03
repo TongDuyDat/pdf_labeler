@@ -37,6 +37,69 @@ if 'show_overlay' not in st.session_state:
     st.session_state.show_overlay = True
 if 'edit_mode' not in st.session_state:
     st.session_state.edit_mode = False
+if 'ocr_html_result' not in st.session_state:
+    st.session_state.ocr_html_result = None  # (filename, html_bytes)
+
+@st.cache_resource
+def get_structure_model():
+    from paddleocr import PPStructureV3
+    from config import TABLE_OCR_CONFIG
+    return PPStructureV3(**TABLE_OCR_CONFIG)
+
+
+def _markdown_to_html(content: str, title: str = "PDF OCR Result") -> str:
+    import re
+    def convert_table(block: str) -> str:
+        lines = [l for l in block.strip().splitlines() if l.strip()]
+        if len(lines) < 2:
+            return block
+        headers = [h.strip() for h in lines[0].strip("|").split("|")]
+        rows = []
+        for row_line in lines[2:]:
+            rows.append([c.strip() for c in row_line.strip("|").split("|")])
+        th = "".join(f"<th>{h}</th>" for h in headers)
+        tr_rows = "".join(
+            "<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>"
+            for row in rows
+        )
+        return f"<table><thead><tr>{th}</tr></thead><tbody>{tr_rows}</tbody></table>"
+
+    table_pattern = re.compile(r"(\|.+\|\n\|[-| :]+\|\n(?:\|.+\|\n?)+)", re.MULTILINE)
+    processed = table_pattern.sub(lambda m: convert_table(m.group(0)), content)
+
+    lines_out = []
+    for line in processed.splitlines():
+        s = line.strip()
+        if s.startswith("<"):
+            lines_out.append(line)
+        elif s.startswith("## "):
+            lines_out.append(f"<h2>{s[3:]}</h2>")
+        elif s.startswith("# "):
+            lines_out.append(f"<h1>{s[2:]}</h1>")
+        elif s:
+            lines_out.append(f"<p>{s}</p>")
+        else:
+            lines_out.append("")
+
+    html_body = "\n".join(lines_out)
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{title}</title>
+  <style>
+    body {{ font-family: sans-serif; padding: 2rem; }}
+    table {{ border-collapse: collapse; width: 100%; margin-bottom: 1rem; }}
+    th, td {{ border: 1px solid #ccc; padding: 8px; text-align: left; }}
+    th {{ background-color: #f2f2f2; }}
+    h2 {{ margin-top: 2rem; border-bottom: 1px solid #ddd; }}
+  </style>
+</head>
+<body>
+{html_body}
+</body>
+</html>"""
+
 
 def draw_bbox_on_image(image_path: str, items: list, selected_idx: int = -1, show_overlay: bool = True, show_text: bool = True):
     """Vẽ polygon bbox và OCR text lên ảnh"""
@@ -208,6 +271,87 @@ if available_projects:
             st.sidebar.warning("⚠️ Chưa chọn PDF nào")
 else:
     st.sidebar.info("Chưa có PDF nào được xử lý trong output folder")
+
+# --- Sidebar: OCR to HTML ---
+st.sidebar.header("🌐 OCR → HTML")
+
+ocr_html_file = st.sidebar.file_uploader(
+    "Upload PDF để xuất HTML",
+    type=["pdf"],
+    key="ocr_html_uploader",
+    help="Upload PDF, hệ thống sẽ OCR và trả về file HTML"
+)
+
+if st.sidebar.button("🚀 Run OCR & Export HTML", disabled=ocr_html_file is None):
+    import tempfile, fitz
+    from pathlib import Path
+
+    with st.sidebar.status("Đang xử lý OCR...", expanded=True) as status:
+        try:
+            model = get_structure_model()
+
+            # Lưu file upload tạm
+            suffix = Path(ocr_html_file.name).suffix
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                tmp.write(ocr_html_file.getbuffer())
+                pdf_path = tmp.name
+
+            doc = fitz.open(pdf_path)
+            all_markdown = []
+
+            for page_num in range(len(doc)):
+                status.write(f"Trang {page_num + 1}/{len(doc)}...")
+                page = doc[page_num]
+                pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
+
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as img_tmp:
+                    pix.save(img_tmp.name)
+                    img_path = img_tmp.name
+
+                try:
+                    result = model.predict(img_path)
+                    page_parts = []
+                    if result:
+                        for res in result:
+                            try:
+                                md = res.markdown.get("markdown_texts", "")
+                                if md:
+                                    page_parts.append(str(md))
+                            except Exception:
+                                page_parts.append(str(res))
+                    if page_parts:
+                        all_markdown.append(f"## Trang {page_num + 1}\n\n" + "\n\n".join(page_parts))
+                finally:
+                    try:
+                        os.remove(img_path)
+                    except Exception:
+                        pass
+
+            doc.close()
+            os.remove(pdf_path)
+
+            markdown_content = "\n\n".join(all_markdown)
+            html_bytes = _markdown_to_html(
+                markdown_content,
+                title=Path(ocr_html_file.name).stem
+            ).encode("utf-8")
+
+            st.session_state.ocr_html_result = (
+                Path(ocr_html_file.name).stem + "_ocr.html",
+                html_bytes
+            )
+            status.update(label="✅ Hoàn thành!", state="complete")
+        except Exception as e:
+            status.update(label=f"❌ Lỗi: {e}", state="error")
+
+if st.session_state.ocr_html_result:
+    fname, html_bytes = st.session_state.ocr_html_result
+    st.sidebar.download_button(
+        label=f"⬇️ Tải xuống {fname}",
+        data=html_bytes,
+        file_name=fname,
+        mime="text/html",
+    )
 
 # --- Sidebar: Export ---
 st.sidebar.header("📦 Export Dataset")
